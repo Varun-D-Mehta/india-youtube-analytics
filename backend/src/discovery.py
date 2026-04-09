@@ -10,7 +10,10 @@ Two pipelines:
 """
 from __future__ import annotations
 
+import argparse
+import asyncio
 import csv
+import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -165,3 +168,78 @@ async def enrich_backlog(
         "invalid": invalid,
         "processed": len(pending_ids),
     }
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m src.discovery",
+        description="Discover channels from Social Blade CSVs and enrich via YouTube API.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("import", help="Import CSVs into discovery_backlog")
+
+    enrich = sub.add_parser("enrich", help="Enrich pending backlog rows via channels.list")
+    enrich.add_argument(
+        "--limit",
+        type=int,
+        default=50,
+        help="Max backlog rows to enrich in one run (default: 50)",
+    )
+    enrich.add_argument(
+        "--snapshot-date",
+        type=lambda s: date.fromisoformat(s),
+        default=None,
+    )
+    return parser.parse_args(argv)
+
+
+async def _main_async(argv: list[str] | None = None) -> int:
+    from src.api_keys import ApiKeyPool
+    from src.db import SessionLocal
+    from src.logging_config import configure_logging
+    from src.youtube import YoutubeClient
+
+    configure_logging("INFO")
+    args = _parse_args(argv if argv is not None else sys.argv[1:])
+
+    session = SessionLocal()
+    try:
+        if args.command == "import":
+            data_dir = Path(__file__).resolve().parent.parent / "data" / "socialblade"
+            inserted = import_socialblade_csvs(session, data_dir)
+            session.commit()
+            log.info("socialblade_import_complete", inserted=inserted)
+            return 0
+
+        snapshot_date = args.snapshot_date or datetime.now(UTC).date()
+        pool = ApiKeyPool.from_env()
+        async with YoutubeClient(pool=pool, session=session) as client:
+            summary = await enrich_backlog(
+                session=session,
+                youtube_client=client,
+                snapshot_date=snapshot_date,
+                limit=args.limit,
+            )
+        session.commit()
+        log.info("discovery_enrich_complete", **summary)
+        return 0
+    except Exception as exc:
+        session.rollback()
+        log.error("discovery_failed", error=str(exc))
+        return 1
+    finally:
+        session.close()
+
+
+def main() -> int:
+    return asyncio.run(_main_async())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

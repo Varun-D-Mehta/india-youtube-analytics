@@ -6,7 +6,9 @@ triple so tests never depend on network.
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
+import sys
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol
@@ -131,3 +133,59 @@ async def collect_gtrends(
         total += len(rows)
 
     return total
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m src.gtrends",
+        description="Collect Google Trends weekly India interest for keywords.",
+    )
+    parser.add_argument(
+        "--keyword",
+        action="append",
+        dest="keywords",
+        default=[],
+        help="Keyword to track. Repeatable: --keyword T-Series --keyword Zee",
+    )
+    return parser.parse_args(argv)
+
+
+async def _main_async(argv: list[str] | None = None) -> int:
+    from src.db import SessionLocal
+    from src.logging_config import configure_logging
+
+    configure_logging("INFO")
+    args = _parse_args(argv if argv is not None else sys.argv[1:])
+
+    if not args.keywords:
+        log.error("no_keywords_provided")
+        return 2
+
+    session = SessionLocal()
+    try:
+        client = PytrendsClient()
+        total = await collect_gtrends(
+            session=session, client=client, keywords=args.keywords,
+        )
+        session.commit()
+        log.info("gtrends_collection_complete", rows=total, keywords=args.keywords)
+        return 0
+    except Exception as exc:
+        session.rollback()
+        log.error("gtrends_collection_failed", error=str(exc))
+        return 1
+    finally:
+        session.close()
+
+
+def main() -> int:
+    return asyncio.run(_main_async())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

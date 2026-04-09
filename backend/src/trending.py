@@ -6,8 +6,11 @@ into trending_snapshots.
 """
 from __future__ import annotations
 
+import argparse
+import asyncio
+import sys
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Protocol
 
 import structlog
@@ -105,3 +108,59 @@ async def collect_trending(
         total_rows += len(rows)
 
     return total_rows
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m src.trending",
+        description="Collect YouTube trending videos for India across categories.",
+    )
+    parser.add_argument(
+        "--snapshot-date",
+        type=lambda s: date.fromisoformat(s),
+        default=None,
+    )
+    return parser.parse_args(argv)
+
+
+async def _main_async(argv: list[str] | None = None) -> int:
+    from src.api_keys import ApiKeyPool
+    from src.db import SessionLocal
+    from src.logging_config import configure_logging
+    from src.youtube import YoutubeClient
+
+    configure_logging("INFO")
+    args = _parse_args(argv if argv is not None else sys.argv[1:])
+    snapshot_date = args.snapshot_date or datetime.now(UTC).date()
+
+    pool = ApiKeyPool.from_env()
+    session = SessionLocal()
+    try:
+        async with YoutubeClient(pool=pool, session=session) as client:
+            total = await collect_trending(
+                session=session,
+                youtube_client=client,
+                snapshot_date=snapshot_date,
+            )
+        session.commit()
+        log.info("trending_collection_complete", rows=total)
+        return 0
+    except Exception as exc:
+        session.rollback()
+        log.error("trending_collection_failed", error=str(exc))
+        return 1
+    finally:
+        session.close()
+
+
+def main() -> int:
+    return asyncio.run(_main_async())
+
+
+if __name__ == "__main__":
+    sys.exit(main())
