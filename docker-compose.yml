@@ -32,6 +32,13 @@ services:
       FRONTEND_URL: http://localhost:3000
       TZ: Asia/Kolkata
       LOG_LEVEL: INFO
+      # YouTube Data API keys — rotated by YoutubeClient. Loaded from .env.
+      YT_API_KEY_PRIMARY: ${YT_API_KEY_PRIMARY}
+      YT_API_KEY_FALLBACK_1: ${YT_API_KEY_FALLBACK_1}
+      YT_API_KEY_FALLBACK_2: ${YT_API_KEY_FALLBACK_2}
+      # OpenAI (used in Plan 3)
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
     depends_on:
       postgres:
         condition: service_healthy
