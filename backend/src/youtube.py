@@ -63,6 +63,37 @@ class ChannelData:
         )
 
 
+@dataclass
+class TrendingVideoData:
+    """Parsed trending video row from videos.list?chart=mostPopular."""
+
+    video_id: str
+    title: str
+    channel_id: str
+    channel_title: str
+    category_id: str
+    views: int
+    likes: int
+    comments: int
+    raw: dict[str, object] = field(default_factory=dict)
+
+    @classmethod
+    def from_api_item(cls, item: dict) -> TrendingVideoData:
+        snippet = item.get("snippet") or {}
+        stats = item.get("statistics") or {}
+        return cls(
+            video_id=item["id"],
+            title=snippet.get("title", ""),
+            channel_id=snippet.get("channelId", ""),
+            channel_title=snippet.get("channelTitle", ""),
+            category_id=snippet.get("categoryId", ""),
+            views=int(stats.get("viewCount", "0") or "0"),
+            likes=int(stats.get("likeCount", "0") or "0"),
+            comments=int(stats.get("commentCount", "0") or "0"),
+            raw=item,
+        )
+
+
 class YoutubeClient:
     """Async YouTube Data API client with key rotation and retry."""
 
@@ -161,6 +192,67 @@ class YoutubeClient:
 
         raise RuntimeError(
             f"channels.list exhausted {self.max_retries} attempts; last error: {last_exc}"
+        )
+
+    async def videos_list_trending(
+        self,
+        *,
+        category_id: str,
+        today: date,
+        region_code: str = "IN",
+        max_results: int = 50,
+    ) -> list[TrendingVideoData]:
+        """Fetch trending videos for a category/region.
+
+        Uses chart=mostPopular. Costs 1 quota unit per call regardless
+        of maxResults.
+        """
+        http = await self._get_http_client()
+        params_base = {
+            "part": "snippet,statistics",
+            "chart": "mostPopular",
+            "regionCode": region_code,
+            "videoCategoryId": category_id,
+            "maxResults": max_results,
+        }
+
+        for attempt in range(self.max_retries):
+            key_record = self.pool.pick(self.session, today=today)
+            params = {**params_base, "key": key_record.key}
+            try:
+                resp = await http.get(
+                    f"{YT_API_BASE}/videos", params=params
+                )
+            except httpx.RequestError:
+                await asyncio.sleep(self._backoff(attempt))
+                continue
+
+            if resp.status_code == 200:
+                self.pool.record_usage(
+                    self.session,
+                    name=key_record.name,
+                    units=1,
+                    today=today,
+                )
+                payload = resp.json()
+                return [
+                    TrendingVideoData.from_api_item(item)
+                    for item in (payload.get("items") or [])
+                ]
+
+            if self._is_quota_exceeded(resp):
+                self.pool.mark_exhausted(key_record.name, today=today)
+                continue
+
+            if resp.status_code in (500, 502, 503, 504):
+                await asyncio.sleep(self._backoff(attempt))
+                continue
+
+            resp.raise_for_status()
+
+        raise RuntimeError(
+            f"videos.list trending exhausted {self.max_retries} attempts for "
+            f"category={category_id}"
         )
 
     @staticmethod

@@ -313,3 +313,91 @@ async def test_channels_list_raises_when_all_keys_exhausted(db_session):
 
     with pytest.raises(RuntimeError, match="all keys exhausted"):
         await client.channels_list(["UCch1"], today=date(2026, 4, 10))
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_videos_list_trending_returns_items(db_session):
+    pool = ApiKeyPool(records=[ApiKeyRecord(name="primary", key="testkey")])
+    client = YoutubeClient(pool=pool, session=db_session)
+
+    respx.get("https://www.googleapis.com/youtube/v3/videos").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "kind": "youtube#videoListResponse",
+                "items": [
+                    {
+                        "kind": "youtube#video",
+                        "id": "vid001",
+                        "snippet": {
+                            "title": "Top Song",
+                            "channelId": "UCmusic",
+                            "channelTitle": "Music Channel",
+                            "categoryId": "10",
+                        },
+                        "statistics": {
+                            "viewCount": "5000000",
+                            "likeCount": "100000",
+                            "commentCount": "5000",
+                        },
+                    },
+                    {
+                        "kind": "youtube#video",
+                        "id": "vid002",
+                        "snippet": {
+                            "title": "Second Song",
+                            "channelId": "UCmusic2",
+                            "channelTitle": "Music Channel 2",
+                            "categoryId": "10",
+                        },
+                        "statistics": {
+                            "viewCount": "4000000",
+                        },
+                    },
+                ],
+            },
+        )
+    )
+
+    from src.youtube import TrendingVideoData  # noqa: F401
+
+    results = await client.videos_list_trending(
+        category_id="10", today=date(2026, 4, 10), region_code="IN", max_results=50
+    )
+
+    assert len(results) == 2
+    assert results[0].video_id == "vid001"
+    assert results[0].title == "Top Song"
+    assert results[0].channel_id == "UCmusic"
+    assert results[0].channel_title == "Music Channel"
+    assert results[0].category_id == "10"
+    assert results[0].views == 5_000_000
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_videos_list_trending_records_usage(db_session):
+    from sqlalchemy import select
+
+    from src.models import ApiKeyUsage
+
+    pool = ApiKeyPool(records=[ApiKeyRecord(name="primary", key="testkey")])
+    client = YoutubeClient(pool=pool, session=db_session)
+
+    respx.get("https://www.googleapis.com/youtube/v3/videos").mock(
+        return_value=httpx.Response(200, json={"items": []})
+    )
+
+    await client.videos_list_trending(
+        category_id="10", today=date(2026, 4, 10),
+    )
+    db_session.flush()
+
+    usage = db_session.execute(
+        select(ApiKeyUsage).where(
+            ApiKeyUsage.key_name == "primary",
+            ApiKeyUsage.usage_date == date(2026, 4, 10),
+        )
+    ).scalar_one()
+    assert usage.units_used == 1
