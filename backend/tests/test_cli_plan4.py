@@ -6,6 +6,7 @@ import pytest
 from src.discovery import _parse_args as discovery_parse
 from src.gtrends import _parse_args as gtrends_parse
 from src.trending import _parse_args as trending_parse
+from src.videos import _parse_args as videos_parse
 
 
 def test_trending_parse_defaults():
@@ -42,3 +43,15 @@ def test_discovery_parse_enrich_mode():
 def test_discovery_parse_rejects_bad_command():
     with pytest.raises(SystemExit):
         discovery_parse(["invalidmode"])
+
+
+def test_videos_parse_defaults():
+    args = videos_parse([])
+    assert args.tier == 1
+    assert args.limit is None
+
+
+def test_videos_parse_tier_limit():
+    args = videos_parse(["--tier", "2", "--limit", "5"])
+    assert args.tier == 2
+    assert args.limit == 5
