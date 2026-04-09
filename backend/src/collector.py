@@ -10,13 +10,16 @@ can inject a fake client without monkey-patching.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from src.models import Channel, ChannelSnapshot
+from src.deltas import SnapshotLite, compute_daily_deltas
+from src.models import Channel, ChannelSnapshot, CollectionRun, DailyDelta
+from src.tiers import assign_tier
 from src.youtube import ChannelData
 
 
@@ -92,3 +95,129 @@ async def collect_channel_snapshots(
     )
 
     return len(data)
+
+
+async def run_collection(
+    *,
+    youtube_client: YoutubeClientProtocol,
+    session: Session,
+    snapshot_date: date,
+    tier: int | None = None,
+) -> CollectionRun:
+    """Run a full collection cycle for channels in a given tier (or all).
+
+    Steps:
+      1. Load channel_ids from the `channels` table (optionally filtered by tier)
+      2. Call collect_channel_snapshots to fetch + upsert snapshots
+      3. Load yesterday's snapshots for the same channel set
+      4. Compute and upsert daily_deltas rows
+      5. Reassign tier membership based on new subscriber counts
+      6. Write a CollectionRun row with status/step_results/finished_at
+
+    Raises any exception from steps 1-5 after recording a failed run.
+    """
+    run = CollectionRun(
+        started_at=datetime.now(UTC),
+        status="running",
+        tier=tier,
+        quota_used=0,
+        step_results={},
+    )
+    session.add(run)
+    session.flush()
+
+    try:
+        stmt = select(Channel.channel_id)
+        if tier is not None:
+            stmt = stmt.where(Channel.tier == tier)
+        channel_ids = list(session.execute(stmt).scalars().all())
+
+        processed = await collect_channel_snapshots(
+            channel_ids=channel_ids,
+            youtube_client=youtube_client,
+            session=session,
+            snapshot_date=snapshot_date,
+        )
+
+        yesterday = snapshot_date - timedelta(days=1)
+        y_rows = session.execute(
+            select(
+                ChannelSnapshot.channel_id,
+                ChannelSnapshot.subscribers,
+                ChannelSnapshot.total_views,
+            ).where(
+                ChannelSnapshot.snapshot_date == yesterday,
+                ChannelSnapshot.channel_id.in_(channel_ids),
+            )
+        ).all()
+        t_rows = session.execute(
+            select(
+                ChannelSnapshot.channel_id,
+                ChannelSnapshot.subscribers,
+                ChannelSnapshot.total_views,
+            ).where(
+                ChannelSnapshot.snapshot_date == snapshot_date,
+                ChannelSnapshot.channel_id.in_(channel_ids),
+            )
+        ).all()
+
+        yesterday_lites = [
+            SnapshotLite(channel_id=cid, subscribers=subs, total_views=tv)
+            for cid, subs, tv in y_rows
+        ]
+        today_lites = [
+            SnapshotLite(channel_id=cid, subscribers=subs, total_views=tv)
+            for cid, subs, tv in t_rows
+        ]
+        delta_results = compute_daily_deltas(
+            yesterday=yesterday_lites,
+            today=today_lites,
+            delta_date=snapshot_date,
+        )
+
+        if delta_results:
+            delta_rows = [
+                {
+                    "channel_id": d.channel_id,
+                    "delta_date": d.delta_date,
+                    "view_delta": d.view_delta,
+                    "subs_delta": d.subs_delta,
+                }
+                for d in delta_results
+            ]
+            dstmt = pg_insert(DailyDelta).values(delta_rows)
+            dstmt = dstmt.on_conflict_do_update(
+                index_elements=["channel_id", "delta_date"],
+                set_={
+                    "view_delta": dstmt.excluded.view_delta,
+                    "subs_delta": dstmt.excluded.subs_delta,
+                },
+            )
+            session.execute(dstmt)
+
+        for cid, subs, _tv in t_rows:
+            new_tier = assign_tier(subs)
+            session.execute(
+                Channel.__table__.update()
+                .where(Channel.channel_id == cid)
+                .values(tier=new_tier)
+            )
+
+        run.status = "success"
+        run.finished_at = datetime.now(UTC)
+        run.step_results = {
+            "channels_processed": processed,
+            "deltas_written": len(delta_results),
+        }
+    except Exception as exc:
+        run.status = "failed"
+        run.finished_at = datetime.now(UTC)
+        run.error = str(exc)
+        raise
+    finally:
+        try:
+            session.flush()
+        except Exception:
+            pass
+
+    return run
