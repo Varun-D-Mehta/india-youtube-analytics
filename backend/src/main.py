@@ -20,6 +20,10 @@ from src.config import settings
 from src.db import SessionLocal
 from src.logging_config import configure_logging
 from src.routers import health as health_router
+from src.routers import runs as runs_router
+from src.routers import tags as tags_router
+from src.routers import trending as trending_router
+from src.routers import trends as trends_router
 from src.seed import load_channels, load_languages
 
 log = structlog.get_logger(__name__)
@@ -92,3 +96,7 @@ app.add_middleware(
 )
 
 app.include_router(health_router.router)
+app.include_router(tags_router.router)
+app.include_router(runs_router.router)
+app.include_router(trending_router.router)
+app.include_router(trends_router.router)

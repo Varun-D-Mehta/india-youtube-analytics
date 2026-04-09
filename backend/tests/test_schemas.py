@@ -2,26 +2,14 @@
 from datetime import date
 
 from src.schemas import (
-    BrandCardOut,
-    BrandListOut,
     BrandOut,
-    ChannelDetailOut,
-    ChannelListOut,
     ChannelOut,
     KpiOverview,
     MonthlyViewsPoint,
     OverviewOut,
-    RecentVideoOut,
-    RunOut,
-    RunsListOut,
     TagsOut,
-    TopicListOut,
     TopicOut,
-    TrendingListOut,
     TrendingVideoOut,
-    TrendsListOut,
-    TrendsKeywordPoint,
-    TrendsKeywordSeriesOut,
 )
 
 
