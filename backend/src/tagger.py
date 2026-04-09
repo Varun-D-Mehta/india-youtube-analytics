@@ -25,8 +25,12 @@ __all__ = [
     "tag_channels",
 ]
 
+import argparse
+import asyncio
 import hashlib
 import json
+import sys
+from datetime import UTC, datetime
 
 import structlog
 from sqlalchemy import delete, select
@@ -221,3 +225,106 @@ async def tag_channels(
             summary["tagged"] += 1
 
     return summary
+
+
+# ---------------------------------------------------------------------------
+# CLI entry point
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    """Parse CLI args for `python -m src.tagger`."""
+    parser = argparse.ArgumentParser(
+        prog="python -m src.tagger",
+        description="Run the LLM tagging pipeline against stored channels.",
+    )
+    parser.add_argument(
+        "--tier",
+        type=int,
+        choices=[1, 2, 3],
+        default=None,
+        help="Only tag channels in this tier (default: all tiers)",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Maximum number of channels to process (default: no limit)",
+    )
+    parser.add_argument(
+        "--channel-id",
+        type=str,
+        default=None,
+        help="Tag just this single channel_id (overrides --tier and --limit)",
+    )
+    return parser.parse_args(argv)
+
+
+async def _main_async(argv: list[str] | None = None) -> int:
+    """Async CLI entry point. Returns exit code."""
+    import os
+
+    from src.db import SessionLocal
+    from src.logging_config import configure_logging
+    from src.openai_client import OpenAITaggingClient
+
+    configure_logging("INFO")
+
+    args = _parse_args(argv if argv is not None else sys.argv[1:])
+
+    api_key = os.environ.get("OPENAI_API_KEY", "")
+    if not api_key:
+        log.error("missing_openai_api_key")
+        return 2
+
+    session = SessionLocal()
+    try:
+        if args.channel_id:
+            channel_ids = [args.channel_id]
+        else:
+            stmt = select(Channel.channel_id)
+            if args.tier is not None:
+                stmt = stmt.where(Channel.tier == args.tier)
+            if args.limit is not None:
+                stmt = stmt.limit(args.limit)
+            channel_ids = list(session.execute(stmt).scalars().all())
+
+        log.info(
+            "tagging_batch_start",
+            count=len(channel_ids),
+            tier=args.tier,
+            limit=args.limit,
+        )
+
+        async with OpenAITaggingClient(
+            api_key=api_key,
+            model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+        ) as client:
+            summary = await tag_channels(
+                session=session,
+                openai_client=client,
+                channel_ids=channel_ids,
+            )
+
+        session.commit()
+        log.info(
+            "tagging_batch_complete",
+            **summary,
+            finished_at=datetime.now(UTC).isoformat(),
+        )
+        return 0
+    except Exception as exc:
+        session.rollback()
+        log.error("tagging_batch_failed", error=str(exc))
+        return 1
+    finally:
+        session.close()
+
+
+def main() -> int:
+    """Sync CLI entry point."""
+    return asyncio.run(_main_async())
+
+
+if __name__ == "__main__":
+    sys.exit(main())
