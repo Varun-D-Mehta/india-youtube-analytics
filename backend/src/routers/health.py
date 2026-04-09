@@ -1,5 +1,5 @@
 """Liveness and readiness endpoint."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
@@ -32,5 +32,5 @@ def health(session: Session = Depends(get_session)) -> dict:
     return {
         "status": overall,
         "database": db_status,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }

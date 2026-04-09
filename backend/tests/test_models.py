@@ -1,5 +1,5 @@
 """Basic CRUD sanity checks for ORM models — grows as models are added."""
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -31,7 +31,7 @@ def test_can_create_channel_and_video(db_session):
         video_id="vidtest1",
         channel_id="UCtest123",
         title="Test Video",
-        published_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        published_at=datetime(2026, 1, 1, tzinfo=UTC),
         duration_seconds=120,
         first_seen_date=date(2026, 1, 1),
     )
@@ -115,7 +115,7 @@ def test_can_create_channel_snapshot_and_delta_and_run(db_session):
     db_session.add(delta)
 
     run = CollectionRun(
-        started_at=datetime(2026, 4, 10, tzinfo=timezone.utc),
+        started_at=datetime(2026, 4, 10, tzinfo=UTC),
         status="success",
         tier=1,
         quota_used=50,

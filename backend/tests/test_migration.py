@@ -1,7 +1,8 @@
 """Verify the initial migration creates all expected tables and partitions."""
+from sqlalchemy import inspect, text
+
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import inspect, text
 
 
 def test_initial_migration_creates_all_tables(database_url):

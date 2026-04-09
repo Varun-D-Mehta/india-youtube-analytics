@@ -8,7 +8,6 @@ Organized in sections matching the spec:
     5. Observability       — collection_runs, discovery_backlog, api_key_usage
 """
 from datetime import date, datetime
-from typing import Optional
 
 from sqlalchemy import (
     BigInteger,
@@ -27,7 +26,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.db import Base
 
-
 # ---------------------------------------------------------------------------
 # 1. Entities
 # ---------------------------------------------------------------------------
@@ -38,10 +36,10 @@ class Channel(Base):
 
     channel_id: Mapped[str] = mapped_column(Text, primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    description: Mapped[Optional[str]] = mapped_column(Text)
-    custom_url: Mapped[Optional[str]] = mapped_column(Text)
-    country: Mapped[Optional[str]] = mapped_column(Text)
-    tagging_hash: Mapped[Optional[str]] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    custom_url: Mapped[str | None] = mapped_column(Text)
+    country: Mapped[str | None] = mapped_column(Text)
+    tagging_hash: Mapped[str | None] = mapped_column(Text)
     tier: Mapped[int] = mapped_column(
         SmallInteger,
         nullable=False,
@@ -54,7 +52,7 @@ class Channel(Base):
         nullable=False,
         server_default=func.now(),
     )
-    last_collected_at: Mapped[Optional[datetime]] = mapped_column(
+    last_collected_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
 
@@ -78,12 +76,12 @@ class Video(Base):
         nullable=False,
     )
     title: Mapped[str] = mapped_column(Text, nullable=False)
-    description: Mapped[Optional[str]] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
     )
-    duration_seconds: Mapped[Optional[int]] = mapped_column(Integer)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
     first_seen_date: Mapped[date] = mapped_column(Date, nullable=False)
 
     channel: Mapped[Channel] = relationship(back_populates="videos")
@@ -249,10 +247,10 @@ class ChannelSnapshot(Base):
 
     channel_id: Mapped[str] = mapped_column(Text, primary_key=True)
     snapshot_date: Mapped[date] = mapped_column(Date, primary_key=True)
-    subscribers: Mapped[Optional[int]] = mapped_column(BigInteger)
-    total_views: Mapped[Optional[int]] = mapped_column(BigInteger)
-    video_count: Mapped[Optional[int]] = mapped_column(Integer)
-    raw: Mapped[Optional[dict]] = mapped_column(JSONB)
+    subscribers: Mapped[int | None] = mapped_column(BigInteger)
+    total_views: Mapped[int | None] = mapped_column(BigInteger)
+    video_count: Mapped[int | None] = mapped_column(Integer)
+    raw: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class VideoSnapshot(Base):
@@ -260,9 +258,9 @@ class VideoSnapshot(Base):
 
     video_id: Mapped[str] = mapped_column(Text, primary_key=True)
     snapshot_date: Mapped[date] = mapped_column(Date, primary_key=True)
-    views: Mapped[Optional[int]] = mapped_column(BigInteger)
-    likes: Mapped[Optional[int]] = mapped_column(BigInteger)
-    comments: Mapped[Optional[int]] = mapped_column(BigInteger)
+    views: Mapped[int | None] = mapped_column(BigInteger)
+    likes: Mapped[int | None] = mapped_column(BigInteger)
+    comments: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class TrendingSnapshot(Base):
@@ -274,8 +272,8 @@ class TrendingSnapshot(Base):
     video_id: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     channel_title: Mapped[str] = mapped_column(Text, nullable=False)
-    views: Mapped[Optional[int]] = mapped_column(BigInteger)
-    raw: Mapped[Optional[dict]] = mapped_column(JSONB)
+    views: Mapped[int | None] = mapped_column(BigInteger)
+    raw: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class DailyDelta(Base):
@@ -316,8 +314,8 @@ class CollectionRun(Base):
         DateTime(timezone=True),
         nullable=False,
     )
-    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    tier: Mapped[Optional[int]] = mapped_column(SmallInteger)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tier: Mapped[int | None] = mapped_column(SmallInteger)
     status: Mapped[str] = mapped_column(Text, nullable=False)
     step_results: Mapped[dict] = mapped_column(
         JSONB,
@@ -325,8 +323,8 @@ class CollectionRun(Base):
         default=dict,
         server_default=text("'{}'::jsonb"),
     )
-    quota_used: Mapped[Optional[int]] = mapped_column(Integer)
-    error: Mapped[Optional[str]] = mapped_column(Text)
+    quota_used: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(Text)
 
 
 class DiscoveryBacklog(Base):
@@ -345,8 +343,8 @@ class DiscoveryBacklog(Base):
         default="pending",
         server_default="pending",
     )
-    display_name_hint: Mapped[Optional[str]] = mapped_column(Text)
-    raw_signals: Mapped[Optional[dict]] = mapped_column(JSONB)
+    display_name_hint: Mapped[str | None] = mapped_column(Text)
+    raw_signals: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class ApiKeyUsage(Base):

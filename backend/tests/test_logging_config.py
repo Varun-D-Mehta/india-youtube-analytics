@@ -19,7 +19,8 @@ def reset_structlog():
 
 def test_configure_logging_sets_level():
     configure_logging("DEBUG")
-    logger = structlog.get_logger("test")
+    # Calling get_logger proves the factory is usable; we don't need the instance.
+    structlog.get_logger("test")
     assert logging.getLogger().level == logging.DEBUG
 
 

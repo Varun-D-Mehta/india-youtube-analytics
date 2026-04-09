@@ -10,4 +10,6 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501"]
+# E501 — enforced by the formatter, not the linter
+# B008 — Depends()/Body()/Query() in defaults is the canonical FastAPI pattern
+ignore = ["E501", "B008"]
