@@ -32,8 +32,13 @@ npm-debug.log*
 # Loose secret files users may drop into the repo root
 YT Api Keys.txt
 YT_Api_Keys.txt
-*api*keys*.txt
-*api*keys*.json
+OpenAI key.rtf
+*api*key*.txt
+*api*key*.json
+*api*key*.rtf
+*api*key*.docx
+*openai*key*
+*openai*api*
 secrets/
 credentials/
 
