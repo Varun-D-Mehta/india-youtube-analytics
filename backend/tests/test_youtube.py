@@ -223,3 +223,93 @@ async def test_channels_list_raises_after_max_retries(db_session):
 
     with pytest.raises((RuntimeError, httpx.HTTPStatusError)):
         await client.channels_list(["UCch1"], today=date(2026, 4, 10))
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_channels_list_rotates_key_on_quota_exceeded(db_session):
+    pool = ApiKeyPool(
+        records=[
+            ApiKeyRecord(name="primary", key="primary_key"),
+            ApiKeyRecord(name="fallback_1", key="fallback_1_key"),
+        ]
+    )
+    client = YoutubeClient(
+        pool=pool, session=db_session, base_backoff_seconds=0.001
+    )
+
+    used_keys: list[str] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        key = request.url.params["key"]
+        used_keys.append(key)
+        if key == "primary_key":
+            return httpx.Response(
+                403,
+                json={
+                    "error": {
+                        "code": 403,
+                        "errors": [
+                            {
+                                "domain": "youtube.quota",
+                                "reason": "quotaExceeded",
+                                "message": "quota exceeded",
+                            }
+                        ],
+                    }
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "id": "UCch1",
+                        "snippet": {"title": "ok"},
+                        "statistics": {
+                            "viewCount": "1",
+                            "subscriberCount": "1",
+                            "hiddenSubscriberCount": False,
+                            "videoCount": "1",
+                        },
+                    }
+                ]
+            },
+        )
+
+    respx.get("https://www.googleapis.com/youtube/v3/channels").mock(
+        side_effect=responder
+    )
+
+    result = await client.channels_list(["UCch1"], today=date(2026, 4, 10))
+
+    assert len(result) == 1
+    assert used_keys == ["primary_key", "fallback_1_key"]
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_channels_list_raises_when_all_keys_exhausted(db_session):
+    pool = ApiKeyPool(
+        records=[
+            ApiKeyRecord(name="primary", key="primary_key"),
+        ]
+    )
+    client = YoutubeClient(
+        pool=pool, session=db_session, base_backoff_seconds=0.001
+    )
+
+    respx.get("https://www.googleapis.com/youtube/v3/channels").mock(
+        return_value=httpx.Response(
+            403,
+            json={
+                "error": {
+                    "code": 403,
+                    "errors": [{"reason": "quotaExceeded"}],
+                }
+            },
+        )
+    )
+
+    with pytest.raises(RuntimeError, match="all keys exhausted"):
+        await client.channels_list(["UCch1"], today=date(2026, 4, 10))
