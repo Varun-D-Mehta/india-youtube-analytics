@@ -10,14 +10,26 @@ from src import models  # noqa: F401  ensures models are registered on Base
 
 config = context.config
 
-# Prefer the value already set on the Alembic config object (e.g. by the test
-# harness via alembic_cfg.set_main_option).  Fall back to the live env var so
-# that running `alembic upgrade head` from the shell still works.
-_configured_url = config.get_main_option("sqlalchemy.url", "")
-if not _configured_url or _configured_url.startswith("driver://"):
-    _env_url = os.environ.get("DATABASE_URL", "")
-    if _env_url:
-        config.set_main_option("sqlalchemy.url", _env_url)
+def _resolve_database_url() -> None:
+    """Populate config's sqlalchemy.url from DATABASE_URL if the config
+    object does not already carry a real URL.
+
+    Priority:
+      1. A URL already set on the Alembic Config object (test harness path).
+      2. The DATABASE_URL environment variable (production CLI path).
+
+    The placeholder sqlalchemy.url in alembic.ini (driver://user:pass@...)
+    is treated as "not set" so the environment fallback applies.
+    """
+    configured = config.get_main_option("sqlalchemy.url", "")
+    if configured and not configured.startswith("driver://"):
+        return
+    env_url = os.environ.get("DATABASE_URL", "")
+    if env_url:
+        config.set_main_option("sqlalchemy.url", env_url)
+
+
+_resolve_database_url()
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

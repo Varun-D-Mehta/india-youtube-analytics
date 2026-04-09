@@ -170,9 +170,16 @@ def upgrade() -> None:
         ) PARTITION BY RANGE (snapshot_date);
         """
     )
+    op.execute(
+        "CREATE INDEX idx_trending_snapshots_date_brin "
+        "ON trending_snapshots USING BRIN (snapshot_date);"
+    )
 
     # Seed the current and next two months of partitions so inserts work
     # immediately. Future partitions are created by a scheduled job in Plan 5.
+    #
+    # Guarded with pg_class existence checks so re-running this migration
+    # against an already-partially-upgraded database does not crash.
     op.execute(
         """
         DO $$
@@ -181,32 +188,33 @@ def upgrade() -> None:
             next_month DATE;
             i INT;
             pname TEXT;
+            parent_table TEXT;
         BEGIN
             FOR i IN 0..2 LOOP
                 target_month := (date_trunc('month', CURRENT_DATE)::date
                                 + (i || ' months')::interval)::date;
                 next_month := (target_month + interval '1 month')::date;
 
-                pname := 'channel_snapshots_' || to_char(target_month, 'YYYY_MM');
-                EXECUTE format(
-                    'CREATE TABLE %I PARTITION OF channel_snapshots '
-                    'FOR VALUES FROM (%L) TO (%L)',
-                    pname, target_month, next_month
-                );
+                FOREACH parent_table IN ARRAY ARRAY[
+                    'channel_snapshots',
+                    'video_snapshots',
+                    'trending_snapshots'
+                ]
+                LOOP
+                    pname := parent_table || '_' || to_char(target_month, 'YYYY_MM');
 
-                pname := 'video_snapshots_' || to_char(target_month, 'YYYY_MM');
-                EXECUTE format(
-                    'CREATE TABLE %I PARTITION OF video_snapshots '
-                    'FOR VALUES FROM (%L) TO (%L)',
-                    pname, target_month, next_month
-                );
-
-                pname := 'trending_snapshots_' || to_char(target_month, 'YYYY_MM');
-                EXECUTE format(
-                    'CREATE TABLE %I PARTITION OF trending_snapshots '
-                    'FOR VALUES FROM (%L) TO (%L)',
-                    pname, target_month, next_month
-                );
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_class c
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE c.relname = pname AND n.nspname = 'public'
+                    ) THEN
+                        EXECUTE format(
+                            'CREATE TABLE %I PARTITION OF %I '
+                            'FOR VALUES FROM (%L) TO (%L)',
+                            pname, parent_table, target_month, next_month
+                        );
+                    END IF;
+                END LOOP;
             END LOOP;
         END $$;
         """
@@ -303,7 +311,8 @@ def downgrade() -> None:
     op.execute("DROP INDEX IF EXISTS idx_daily_deltas_date_brin;")
     op.drop_table("daily_deltas")
 
-    # Partitioned tables drop their partitions via CASCADE
+    # CASCADE drops all child partitions (including any created after migration
+    # time by the partition-maintenance job introduced in Plan 5).
     op.execute("DROP TABLE IF EXISTS trending_snapshots CASCADE;")
     op.execute("DROP TABLE IF EXISTS video_snapshots CASCADE;")
     op.execute("DROP TABLE IF EXISTS channel_snapshots CASCADE;")

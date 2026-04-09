@@ -41,18 +41,24 @@ def test_initial_migration_creates_all_tables(database_url):
     }
     assert expected.issubset(tables), f"Missing: {expected - tables}"
 
-    # Verify at least one monthly partition exists for channel_snapshots
+    # Verify at least one monthly partition exists for each partitioned
+    # parent table. The migration's DO block seeds 3 months for each of
+    # channel_snapshots, video_snapshots, and trending_snapshots.
     with engine.connect() as conn:
-        rows = conn.execute(
-            text(
-                """
-                SELECT inhrelid::regclass::text AS partition
-                FROM pg_inherits
-                WHERE inhparent = 'channel_snapshots'::regclass
-                """
-            )
-        ).all()
-        assert len(rows) >= 1, "No partitions created for channel_snapshots"
+        for parent in (
+            "channel_snapshots",
+            "video_snapshots",
+            "trending_snapshots",
+        ):
+            rows = conn.execute(
+                text(
+                    "SELECT inhrelid::regclass::text AS partition "
+                    "FROM pg_inherits "
+                    "WHERE inhparent = to_regclass(:parent)"
+                ),
+                {"parent": parent},
+            ).all()
+            assert len(rows) >= 1, f"No partitions created for {parent}"
 
     # Downgrade cleans up
     command.downgrade(alembic_cfg, "base")
