@@ -25,10 +25,17 @@ node_modules/
 out/
 npm-debug.log*
 
-# Env
+# Env / secrets
 .env
 .env.local
 *.env
+# Loose secret files users may drop into the repo root
+YT Api Keys.txt
+YT_Api_Keys.txt
+*api*keys*.txt
+*api*keys*.json
+secrets/
+credentials/
 
 # IDE
 .vscode/
