@@ -401,3 +401,134 @@ async def test_videos_list_trending_records_usage(db_session):
         )
     ).scalar_one()
     assert usage.units_used == 1
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_playlist_items_list_returns_video_ids(db_session):
+    pool = ApiKeyPool(records=[ApiKeyRecord(name="primary", key="testkey")])
+    client = YoutubeClient(pool=pool, session=db_session)
+
+    respx.get("https://www.googleapis.com/youtube/v3/playlistItems").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "snippet": {
+                            "resourceId": {"videoId": "vid1"},
+                            "publishedAt": "2026-04-01T12:00:00Z",
+                            "title": "Video 1",
+                            "position": 0,
+                        },
+                    },
+                    {
+                        "snippet": {
+                            "resourceId": {"videoId": "vid2"},
+                            "publishedAt": "2026-04-02T12:00:00Z",
+                            "title": "Video 2",
+                            "position": 1,
+                        },
+                    },
+                ],
+            },
+        )
+    )
+
+    result = await client.playlist_items_list(
+        playlist_id="UUxxx", today=date(2026, 4, 10), max_results=50
+    )
+
+    assert len(result) == 2
+    assert result[0] == "vid1"
+    assert result[1] == "vid2"
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_videos_list_returns_parsed_video_data(db_session):
+    from src.youtube import VideoData  # noqa: F401
+
+    pool = ApiKeyPool(records=[ApiKeyRecord(name="primary", key="testkey")])
+    client = YoutubeClient(pool=pool, session=db_session)
+
+    respx.get("https://www.googleapis.com/youtube/v3/videos").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "id": "vid1",
+                        "snippet": {
+                            "channelId": "UCchan",
+                            "title": "Video One",
+                            "description": "desc",
+                            "publishedAt": "2026-04-01T12:00:00Z",
+                            "tags": ["music", "bollywood"],
+                        },
+                        "contentDetails": {
+                            "duration": "PT3M45S",
+                        },
+                        "statistics": {
+                            "viewCount": "100000",
+                            "likeCount": "5000",
+                            "commentCount": "200",
+                        },
+                    },
+                ],
+            },
+        )
+    )
+
+    result = await client.videos_list(
+        video_ids=["vid1"], today=date(2026, 4, 10)
+    )
+
+    assert len(result) == 1
+    v = result[0]
+    assert v.video_id == "vid1"
+    assert v.channel_id == "UCchan"
+    assert v.title == "Video One"
+    assert v.description == "desc"
+    assert v.tags == ["music", "bollywood"]
+    assert v.duration_seconds == 225  # 3m45s
+    assert v.views == 100_000
+    assert v.likes == 5_000
+    assert v.comments == 200
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_videos_list_batches_at_50(db_session):
+    pool = ApiKeyPool(records=[ApiKeyRecord(name="primary", key="testkey")])
+    client = YoutubeClient(pool=pool, session=db_session)
+
+    call_count = 0
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        requested = request.url.params["id"].split(",")
+        items = [
+            {
+                "id": vid,
+                "snippet": {
+                    "channelId": "UCx", "title": vid,
+                    "description": "", "publishedAt": "2026-04-01T12:00:00Z",
+                },
+                "contentDetails": {"duration": "PT1M"},
+                "statistics": {"viewCount": "1", "likeCount": "1", "commentCount": "1"},
+            }
+            for vid in requested
+        ]
+        return httpx.Response(200, json={"items": items})
+
+    respx.get("https://www.googleapis.com/youtube/v3/videos").mock(
+        side_effect=responder
+    )
+
+    ids = [f"vid{i:03d}" for i in range(75)]
+    result = await client.videos_list(video_ids=ids, today=date(2026, 4, 10))
+
+    assert call_count == 2
+    assert len(result) == 75
