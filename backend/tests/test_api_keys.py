@@ -1,7 +1,12 @@
 """Tests for the API key pool."""
+from datetime import date
+
 import pytest
+from sqlalchemy import select
 
 from src.api_keys import ApiKeyPool, ApiKeyRecord
+from src.db import Base
+from src.models import ApiKeyUsage
 
 
 def test_pool_from_env_reads_all_matching_keys(monkeypatch):
@@ -39,14 +44,6 @@ def test_pool_from_env_raises_when_no_keys(monkeypatch):
 
     with pytest.raises(RuntimeError, match="No YT_API_KEY_"):
         ApiKeyPool.from_env()
-
-
-from datetime import date
-
-from sqlalchemy import select
-
-from src.db import Base
-from src.models import ApiKeyUsage
 
 
 @pytest.fixture(autouse=True)

@@ -40,7 +40,7 @@ class ApiKeyPool:
     _exhausted: dict[tuple[date, str], bool] = field(default_factory=dict)
 
     @classmethod
-    def from_env(cls) -> "ApiKeyPool":
+    def from_env(cls) -> ApiKeyPool:
         prefix = "YT_API_KEY_"
         records: list[ApiKeyRecord] = []
         for env_name, value in os.environ.items():
