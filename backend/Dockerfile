@@ -9,21 +9,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /app
-
-# Install deps first so Docker layer caching works
-COPY requirements.txt .
-RUN pip install -r requirements.txt
-
-# Copy source
-COPY src ./src
-COPY data ./data
-COPY alembic ./alembic
-COPY alembic.ini .
-
-# Ownership
-RUN chown -R app:app /app
+RUN chown app:app /app
 
 USER app
+ENV PATH="/home/app/.local/bin:${PATH}"
+
+# Install deps first so Docker layer caching works.
+# --user installs into /home/app/.local, already owned by app.
+COPY --chown=app:app requirements.txt .
+RUN pip install --user -r requirements.txt
+
+# Copy source (all COPY --chown so ownership is correct from the start)
+COPY --chown=app:app src ./src
+COPY --chown=app:app data ./data
+COPY --chown=app:app alembic ./alembic
+COPY --chown=app:app alembic.ini .
 
 EXPOSE 8000
 
