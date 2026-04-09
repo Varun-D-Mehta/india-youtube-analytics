@@ -59,8 +59,19 @@ async def lifespan(app: FastAPI):
     configure_logging(settings.log_level)
     log.info("backend_starting", frontend_url=settings.frontend_url)
     run_startup_seed()
+
+    # Start the scheduler
+    from src.scheduler import build_scheduler
+    scheduler = build_scheduler()
+    scheduler.start()
+    app.state.scheduler = scheduler
+    log.info("scheduler_started", jobs=sorted(j.id for j in scheduler.get_jobs()))
+
     yield
+
     log.info("backend_stopping")
+    if hasattr(app.state, "scheduler"):
+        app.state.scheduler.shutdown(wait=False)
 
 
 app = FastAPI(

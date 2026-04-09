@@ -1,7 +1,7 @@
 """Tests for partition management."""
-from datetime import date, timedelta
-
 import os
+from datetime import date
+
 import pytest
 from sqlalchemy import text
 
