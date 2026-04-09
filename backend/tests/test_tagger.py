@@ -16,7 +16,7 @@ from src.models import (
     Topic,
 )
 from src.openai_client import ChannelTags, FakeOpenAITaggingClient, TaggingSignals
-from src.tagger import compute_tagging_hash, extract_signals
+from src.tagger import compute_tagging_hash, extract_signals, tag_channel, tag_channels
 
 
 @pytest.fixture(autouse=True)
@@ -152,9 +152,6 @@ def test_compute_tagging_hash_ignores_topic_category_order():
         default_language=None,
     )
     assert compute_tagging_hash(sig1) == compute_tagging_hash(sig2)
-
-
-from src.tagger import tag_channel
 
 
 @pytest.mark.asyncio
@@ -297,9 +294,6 @@ async def test_tag_channel_replaces_existing_junction_rows(
 
     all_brands = db_session.execute(select(Brand)).scalars().all()
     assert {b.name for b in all_brands} == {"T-Series", "Netflix"}
-
-
-from src.tagger import tag_channels
 
 
 @pytest.mark.asyncio
