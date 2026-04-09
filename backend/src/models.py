@@ -85,3 +85,127 @@ class Video(Base):
     first_seen_date: Mapped[date] = mapped_column(Date, nullable=False)
 
     channel: Mapped[Channel] = relationship(back_populates="videos")
+
+
+# ---------------------------------------------------------------------------
+# 2. Tag dictionaries
+# ---------------------------------------------------------------------------
+
+
+class Brand(Base):
+    __tablename__ = "brands"
+
+    brand_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    canonical_key: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+
+
+class Topic(Base):
+    __tablename__ = "topics"
+
+    topic_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    canonical_key: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+
+
+class Language(Base):
+    __tablename__ = "languages"
+
+    language_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# 3. Junction tables (many-to-many: channels/videos ↔ tags)
+# ---------------------------------------------------------------------------
+
+
+class ChannelBrand(Base):
+    __tablename__ = "channel_brands"
+
+    channel_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("channels.channel_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    brand_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("brands.brand_id"),
+        primary_key=True,
+    )
+
+
+class ChannelTopic(Base):
+    __tablename__ = "channel_topics"
+
+    channel_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("channels.channel_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    topic_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("topics.topic_id"),
+        primary_key=True,
+    )
+
+
+class ChannelLanguage(Base):
+    __tablename__ = "channel_languages"
+
+    channel_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("channels.channel_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    language_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("languages.language_id"),
+        primary_key=True,
+    )
+
+
+class VideoBrand(Base):
+    __tablename__ = "video_brands"
+
+    video_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("videos.video_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    brand_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("brands.brand_id"),
+        primary_key=True,
+    )
+
+
+class VideoTopic(Base):
+    __tablename__ = "video_topics"
+
+    video_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("videos.video_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    topic_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("topics.topic_id"),
+        primary_key=True,
+    )
+
+
+class VideoLanguage(Base):
+    __tablename__ = "video_languages"
+
+    video_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("videos.video_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    language_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("languages.language_id"),
+        primary_key=True,
+    )

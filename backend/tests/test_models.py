@@ -41,3 +41,39 @@ def test_can_create_channel_and_video(db_session):
     assert ch.channel_id == "UCtest123"
     assert vid.channel_id == "UCtest123"
     assert ch.tier == 1
+
+
+def test_can_create_brand_topic_language_and_junctions(db_session):
+    from src.models import (
+        Brand,
+        ChannelBrand,
+        ChannelLanguage,
+        ChannelTopic,
+        Language,
+        Topic,
+    )
+
+    ch = Channel(
+        channel_id="UCtag1",
+        name="Tag Test",
+        source="seed",
+        tier=1,
+    )
+    db_session.add(ch)
+
+    brand = Brand(name="T-Series", canonical_key="tseries")
+    topic = Topic(name="Music", canonical_key="music")
+    lang = Language(code="hi", name="Hindi")
+    db_session.add_all([brand, topic, lang])
+    db_session.flush()
+
+    db_session.add_all([
+        ChannelBrand(channel_id="UCtag1", brand_id=brand.brand_id),
+        ChannelTopic(channel_id="UCtag1", topic_id=topic.topic_id),
+        ChannelLanguage(channel_id="UCtag1", language_id=lang.language_id),
+    ])
+    db_session.flush()
+
+    assert brand.canonical_key == "tseries"
+    assert topic.name == "Music"
+    assert lang.code == "hi"
