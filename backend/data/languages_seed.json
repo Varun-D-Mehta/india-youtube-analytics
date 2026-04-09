@@ -1,0 +1,18 @@
+[
+  {"code": "hi", "name": "Hindi"},
+  {"code": "en", "name": "English"},
+  {"code": "ta", "name": "Tamil"},
+  {"code": "te", "name": "Telugu"},
+  {"code": "kn", "name": "Kannada"},
+  {"code": "ml", "name": "Malayalam"},
+  {"code": "pa", "name": "Punjabi"},
+  {"code": "bn", "name": "Bengali"},
+  {"code": "mr", "name": "Marathi"},
+  {"code": "gu", "name": "Gujarati"},
+  {"code": "or", "name": "Odia"},
+  {"code": "as", "name": "Assamese"},
+  {"code": "ur", "name": "Urdu"},
+  {"code": "sa", "name": "Sanskrit"},
+  {"code": "bho", "name": "Bhojpuri"},
+  {"code": "mul", "name": "Multilingual"}
+]
