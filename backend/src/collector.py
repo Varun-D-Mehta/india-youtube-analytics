@@ -9,6 +9,9 @@ can inject a fake client without monkey-patching.
 """
 from __future__ import annotations
 
+import argparse
+import asyncio
+import sys
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
@@ -221,3 +224,80 @@ async def run_collection(
             pass
 
     return run
+
+
+# ---------------------------------------------------------------------------
+# CLI entry point
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    """Parse CLI args for `python -m src.collector`."""
+    parser = argparse.ArgumentParser(
+        prog="python -m src.collector",
+        description="Run a YouTube channel collection cycle.",
+    )
+    parser.add_argument(
+        "--tier",
+        type=int,
+        choices=[1, 2, 3],
+        default=None,
+        help="Restrict to a single tier (default: all tiers)",
+    )
+    parser.add_argument(
+        "--snapshot-date",
+        type=lambda s: date.fromisoformat(s),
+        default=None,
+        help="ISO date for the snapshot (default: today UTC)",
+    )
+    return parser.parse_args(argv)
+
+
+async def _main_async(argv: list[str] | None = None) -> int:
+    """Async CLI entry point. Returns exit code."""
+    import structlog
+
+    from src.api_keys import ApiKeyPool
+    from src.db import SessionLocal
+    from src.logging_config import configure_logging
+    from src.youtube import YoutubeClient
+
+    configure_logging("INFO")
+    log = structlog.get_logger(__name__)
+
+    args = _parse_args(argv if argv is not None else sys.argv[1:])
+    snapshot_date = args.snapshot_date or datetime.now(UTC).date()
+
+    pool = ApiKeyPool.from_env()
+    session = SessionLocal()
+    try:
+        async with YoutubeClient(pool=pool, session=session) as client:
+            run = await run_collection(
+                youtube_client=client,
+                session=session,
+                snapshot_date=snapshot_date,
+                tier=args.tier,
+            )
+        session.commit()
+        log.info(
+            "collection_complete",
+            run_id=run.run_id,
+            status=run.status,
+            step_results=run.step_results,
+        )
+        return 0 if run.status == "success" else 1
+    except Exception as exc:
+        session.rollback()
+        log.error("collection_failed", error=str(exc))
+        return 1
+    finally:
+        session.close()
+
+
+def main() -> int:
+    """Sync CLI entry point."""
+    return asyncio.run(_main_async())
+
+
+if __name__ == "__main__":
+    sys.exit(main())
