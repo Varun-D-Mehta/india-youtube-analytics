@@ -77,3 +77,68 @@ def test_can_create_brand_topic_language_and_junctions(db_session):
     assert brand.canonical_key == "tseries"
     assert topic.name == "Music"
     assert lang.code == "hi"
+
+
+def test_can_create_channel_snapshot_and_delta_and_run(db_session):
+    from src.models import (
+        ApiKeyUsage,
+        ChannelSnapshot,
+        CollectionRun,
+        DailyDelta,
+        DiscoveryBacklog,
+    )
+
+    db_session.add(Channel(
+        channel_id="UCts1",
+        name="TS",
+        source="seed",
+        tier=1,
+    ))
+    db_session.flush()
+
+    snap = ChannelSnapshot(
+        channel_id="UCts1",
+        snapshot_date=date(2026, 4, 10),
+        subscribers=1000,
+        total_views=50000,
+        video_count=10,
+        raw={"hello": "world"},
+    )
+    db_session.add(snap)
+
+    delta = DailyDelta(
+        channel_id="UCts1",
+        delta_date=date(2026, 4, 10),
+        view_delta=100,
+        subs_delta=5,
+    )
+    db_session.add(delta)
+
+    run = CollectionRun(
+        started_at=datetime(2026, 4, 10, tzinfo=timezone.utc),
+        status="success",
+        tier=1,
+        quota_used=50,
+    )
+    db_session.add(run)
+
+    bl = DiscoveryBacklog(
+        channel_id="UCbacklog1",
+        source="socialblade",
+    )
+    db_session.add(bl)
+
+    usage = ApiKeyUsage(
+        key_name="primary",
+        usage_date=date(2026, 4, 10),
+        units_used=42,
+    )
+    db_session.add(usage)
+
+    db_session.flush()
+
+    assert snap.raw == {"hello": "world"}
+    assert delta.view_delta == 100
+    assert run.status == "success"
+    assert bl.status == "pending"
+    assert usage.units_used == 42
