@@ -8,8 +8,22 @@ junction rows in a single transaction.
 The pipeline is idempotent: re-running against an already-tagged channel
 is a no-op (hash match skip). If the LLM invents new brand/topic strings
 they grow the respective dictionaries via the fuzzy-match upsert.
+
+Public API:
+    extract_signals       — project channel+snapshot into TaggingSignals
+    compute_tagging_hash  — SHA-256 over the signal fields
+    tag_channel           — single-channel pipeline with hash-skip
+    tag_channels          — batch wrapper with error isolation
 """
+
 from __future__ import annotations
+
+__all__ = [
+    "extract_signals",
+    "compute_tagging_hash",
+    "tag_channel",
+    "tag_channels",
+]
 
 import hashlib
 import json
