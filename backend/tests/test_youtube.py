@@ -160,3 +160,66 @@ async def test_channels_list_records_usage_per_call(db_session):
     ).scalar_one()
     # channels.list with default parts costs 1 unit per call; 3 batches = 3 units
     assert usage.units_used == 3
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_channels_list_retries_on_500_then_succeeds(db_session):
+    pool = ApiKeyPool(records=[ApiKeyRecord(name="primary", key="testkey")])
+    client = YoutubeClient(
+        pool=pool, session=db_session, base_backoff_seconds=0.01
+    )
+
+    call_count = 0
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        if call_count < 3:
+            return httpx.Response(503, json={"error": "Service Unavailable"})
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "id": "UCch1",
+                        "snippet": {"title": "ok"},
+                        "statistics": {
+                            "viewCount": "1",
+                            "subscriberCount": "1",
+                            "hiddenSubscriberCount": False,
+                            "videoCount": "1",
+                        },
+                    }
+                ]
+            },
+        )
+
+    respx.get("https://www.googleapis.com/youtube/v3/channels").mock(
+        side_effect=responder
+    )
+
+    result = await client.channels_list(["UCch1"], today=date(2026, 4, 10))
+
+    assert call_count == 3
+    assert len(result) == 1
+    assert result[0].channel_id == "UCch1"
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_channels_list_raises_after_max_retries(db_session):
+    pool = ApiKeyPool(records=[ApiKeyRecord(name="primary", key="testkey")])
+    client = YoutubeClient(
+        pool=pool,
+        session=db_session,
+        max_retries=3,
+        base_backoff_seconds=0.001,
+    )
+
+    respx.get("https://www.googleapis.com/youtube/v3/channels").mock(
+        return_value=httpx.Response(502, json={"error": "Bad Gateway"})
+    )
+
+    with pytest.raises((RuntimeError, httpx.HTTPStatusError)):
+        await client.channels_list(["UCch1"], today=date(2026, 4, 10))
