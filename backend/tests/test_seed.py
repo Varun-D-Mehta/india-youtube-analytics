@@ -26,7 +26,6 @@ def test_load_languages_inserts_rows(db_session, tmp_path: Path):
     ]))
 
     inserted = load_languages(db_session, fixture)
-    db_session.flush()
 
     assert inserted == 2
     rows = db_session.execute(select(Language)).scalars().all()
@@ -42,9 +41,7 @@ def test_load_languages_is_idempotent(db_session, tmp_path: Path):
     ]))
 
     load_languages(db_session, fixture)
-    db_session.flush()
     second = load_languages(db_session, fixture)
-    db_session.flush()
 
     assert second == 0
     rows = db_session.execute(select(Language)).scalars().all()
@@ -61,7 +58,6 @@ def test_load_channels_inserts_rows(db_session, tmp_path: Path):
     ]))
 
     inserted = load_channels(db_session, fixture)
-    db_session.flush()
 
     assert inserted == 2
     rows = db_session.execute(select(Channel)).scalars().all()
@@ -77,8 +73,6 @@ def test_load_channels_is_idempotent(db_session, tmp_path: Path):
     ]))
 
     load_channels(db_session, fixture)
-    db_session.flush()
     second = load_channels(db_session, fixture)
-    db_session.flush()
 
     assert second == 0
