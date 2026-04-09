@@ -274,7 +274,7 @@ CREATE TABLE api_key_usage (
 
 ### 3.3 Collector pipeline (tiered)
 
-Channels are bucketed into three tiers based on subscriber count (rolling weekly recompute):
+Channels are bucketed into three tiers based on subscriber count. **Tier boundaries are fixed** (5K / 20K / rest); only the *membership* of each tier is recomputed weekly as channels' subscriber counts change. Boundary tuning is deferred — we'll revisit only if the data shows it's needed.
 
 | Tier | Cohort | Cadence | Scope |
 |---|---|---|---|
@@ -284,9 +284,10 @@ Channels are bucketed into three tiers based on subscriber count (rolling weekly
 
 Per-day rough work: 5K + 6.6K + 10.7K = **~22K channels touched per day**, plus video detail for Tier 1. Well within a 1M/day quota even with retries and headroom.
 
-`# TODO(scale): At 1M+ channels, replace absolute-count tiers with percentile-`
-`# based cohorts (top 1% / next 10% / rest) and shard the weekly cohort by a`
-`# hash on channel_id so daily slices are deterministic and resumable.`
+`# TODO(scale): At 1M+ channels, revisit: (a) replace absolute-count tier`
+`# boundaries with percentile-based cohorts (top 1% / next 10% / rest), and`
+`# (b) shard weekly cohorts by hash(channel_id) so daily slices are`
+`# deterministic and resumable across restarts.`
 
 Collector runs are orchestrated by APScheduler:
 
