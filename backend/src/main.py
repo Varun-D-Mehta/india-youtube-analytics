@@ -69,6 +69,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# The public API is intentionally read-only (GET only). If a later plan
+# introduces write endpoints, expand allow_methods accordingly — browsers
+# will silently fail CORS preflight otherwise.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_url],
