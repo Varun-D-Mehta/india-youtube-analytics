@@ -6,8 +6,11 @@ videos + video_snapshots.
 """
 from __future__ import annotations
 
+import argparse
+import asyncio
+import sys
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Protocol
 
 import structlog
@@ -118,7 +121,6 @@ async def ingest_videos_for_channels(
             try:
                 pub = datetime.fromisoformat(v.published_at.replace("Z", "+00:00"))
             except (ValueError, AttributeError):
-                from datetime import UTC
                 pub = datetime.now(UTC)
             video_rows.append({
                 "video_id": v.video_id,
@@ -169,3 +171,72 @@ async def ingest_videos_for_channels(
         "videos_ingested": videos_ingested,
         "errors": errors,
     }
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m src.videos",
+        description="Ingest recent videos for channels.",
+    )
+    parser.add_argument(
+        "--tier", type=int, choices=[1, 2, 3], default=1,
+    )
+    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument(
+        "--snapshot-date",
+        type=lambda s: date.fromisoformat(s),
+        default=None,
+    )
+    return parser.parse_args(argv)
+
+
+async def _main_async(argv: list[str] | None = None) -> int:
+    from sqlalchemy import select
+
+    from src.api_keys import ApiKeyPool
+    from src.db import SessionLocal
+    from src.logging_config import configure_logging
+    from src.models import Channel
+    from src.youtube import YoutubeClient
+
+    configure_logging("INFO")
+    args = _parse_args(argv if argv is not None else sys.argv[1:])
+    snapshot_date = args.snapshot_date or datetime.now(UTC).date()
+
+    session = SessionLocal()
+    try:
+        stmt = select(Channel.channel_id).where(Channel.tier == args.tier)
+        if args.limit is not None:
+            stmt = stmt.limit(args.limit)
+        channel_ids = list(session.execute(stmt).scalars().all())
+
+        pool = ApiKeyPool.from_env()
+        async with YoutubeClient(pool=pool, session=session) as client:
+            summary = await ingest_videos_for_channels(
+                session=session,
+                video_client=client,
+                channel_ids=channel_ids,
+                snapshot_date=snapshot_date,
+            )
+        session.commit()
+        log.info("video_ingest_complete", **summary)
+        return 0
+    except Exception as exc:
+        session.rollback()
+        log.error("video_ingest_failed", error=str(exc))
+        return 1
+    finally:
+        session.close()
+
+
+def main() -> int:
+    return asyncio.run(_main_async())
+
+
+if __name__ == "__main__":
+    sys.exit(main())
