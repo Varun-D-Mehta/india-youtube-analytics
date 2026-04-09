@@ -1,15 +1,23 @@
 """Alembic migration environment — reads DATABASE_URL from our config module."""
+import os
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from src.config import settings
 from src.db import Base
 from src import models  # noqa: F401  ensures models are registered on Base
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
+
+# Prefer the value already set on the Alembic config object (e.g. by the test
+# harness via alembic_cfg.set_main_option).  Fall back to the live env var so
+# that running `alembic upgrade head` from the shell still works.
+_configured_url = config.get_main_option("sqlalchemy.url", "")
+if not _configured_url or _configured_url.startswith("driver://"):
+    _env_url = os.environ.get("DATABASE_URL", "")
+    if _env_url:
+        config.set_main_option("sqlalchemy.url", _env_url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
