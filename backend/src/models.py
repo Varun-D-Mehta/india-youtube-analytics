@@ -20,6 +20,7 @@ from sqlalchemy import (
     SmallInteger,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -45,6 +46,7 @@ class Channel(Base):
         SmallInteger,
         nullable=False,
         default=3,
+        server_default="3",
     )
     source: Mapped[str] = mapped_column(Text, nullable=False)
     discovered_at: Mapped[datetime] = mapped_column(
@@ -131,7 +133,7 @@ class ChannelBrand(Base):
     )
     brand_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("brands.brand_id"),
+        ForeignKey("brands.brand_id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -146,7 +148,7 @@ class ChannelTopic(Base):
     )
     topic_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("topics.topic_id"),
+        ForeignKey("topics.topic_id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -161,7 +163,7 @@ class ChannelLanguage(Base):
     )
     language_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("languages.language_id"),
+        ForeignKey("languages.language_id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -176,7 +178,7 @@ class VideoBrand(Base):
     )
     brand_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("brands.brand_id"),
+        ForeignKey("brands.brand_id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -191,7 +193,7 @@ class VideoTopic(Base):
     )
     topic_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("topics.topic_id"),
+        ForeignKey("topics.topic_id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -206,7 +208,7 @@ class VideoLanguage(Base):
     )
     language_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("languages.language_id"),
+        ForeignKey("languages.language_id", ondelete="RESTRICT"),
         primary_key=True,
     )
 
@@ -215,12 +217,31 @@ class VideoLanguage(Base):
 # 4. Time-series snapshots
 # ---------------------------------------------------------------------------
 #
-# NOTE: The Alembic migration declares channel_snapshots, video_snapshots,
-# and trending_snapshots with PARTITION BY RANGE (snapshot_date). Declarative
-# partitioning is applied at the DDL level; the ORM models themselves are
-# unaware of partitioning and Base.metadata.create_all creates these as
-# plain (non-partitioned) tables for tests. That's fine — tests exercise
-# behaviour, not DDL.
+# Several schema concerns are intentionally deferred to the Alembic migration
+# rather than expressed on these ORM models:
+#
+# 1. Partitioning. In the migration, channel_snapshots, video_snapshots, and
+#    trending_snapshots are declared with PARTITION BY RANGE (snapshot_date).
+#    Declarative partitioning is applied at the DDL level; the ORM models are
+#    unaware of partitioning, and Base.metadata.create_all creates these as
+#    plain (non-partitioned) tables for tests. That's fine — tests exercise
+#    behaviour, not DDL.
+#
+# 2. Indexes. The plan specifies idx_channels_tier, idx_videos_channel,
+#    idx_videos_published, reverse-lookup indexes on all six junction tables,
+#    and BRIN indexes on snapshot_date columns. These are NOT declared here
+#    via Index() in __table_args__ — the Alembic migration creates them with
+#    raw DDL so we get fine-grained control over index types (BRIN vs B-tree)
+#    that SQLAlchemy's ORM does not expose cleanly.
+#
+# 3. Snapshot FKs. ChannelSnapshot.channel_id and VideoSnapshot.video_id do
+#    NOT declare ForeignKey constraints to their parent entity tables.
+#    Postgres 16 supports FK references INTO partitioned tables but the
+#    parent-partition FK semantics are awkward for append-only time-series
+#    writers. Referential integrity for snapshots is maintained at the
+#    application layer — the collector only inserts snapshots for channels
+#    that exist. DailyDelta (a non-partitioned derived table) does declare
+#    the FK because it's safe to do so there.
 
 
 class ChannelSnapshot(Base):
@@ -302,7 +323,7 @@ class CollectionRun(Base):
         JSONB,
         nullable=False,
         default=dict,
-        server_default="{}",
+        server_default=text("'{}'::jsonb"),
     )
     quota_used: Mapped[Optional[int]] = mapped_column(Integer)
     error: Mapped[Optional[str]] = mapped_column(Text)
