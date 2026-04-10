@@ -19,10 +19,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from src.config import settings
 from src.db import SessionLocal
 from src.logging_config import configure_logging
+from src.routers import brands as brands_router
 from src.routers import channels as channels_router
 from src.routers import health as health_router
+from src.routers import overview as overview_router
 from src.routers import runs as runs_router
 from src.routers import tags as tags_router
+from src.routers import topics as topics_router
 from src.routers import trending as trending_router
 from src.routers import trends as trends_router
 from src.seed import load_channels, load_languages
@@ -102,3 +105,6 @@ app.include_router(runs_router.router)
 app.include_router(trending_router.router)
 app.include_router(trends_router.router)
 app.include_router(channels_router.router)
+app.include_router(overview_router.router)
+app.include_router(topics_router.router)
+app.include_router(brands_router.router)
