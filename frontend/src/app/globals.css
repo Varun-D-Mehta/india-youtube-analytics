@@ -1,0 +1,37 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Syne:wght@500;700;800&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #0A0A0A;
+    color: #F5F5F5;
+    font-family: 'DM Sans', system-ui, sans-serif;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: #0A0A0A;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background-color: #FF6B35;
+    color: #0A0A0A;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-bg-raised border border-border rounded-lg p-6;
+  }
+  .card-elevated {
+    @apply bg-bg-elevated border border-border rounded-lg p-6;
+  }
+}
